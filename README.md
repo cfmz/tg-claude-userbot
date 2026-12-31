@@ -39,7 +39,14 @@ fly deploy --ha=false
 
 **Railway:** `railway init`, `railway up`; в панели добавить Volume `/data`, переменные из `.env` и `RAILWAY_RUN_UID=0`. Это worker: домен и порт не нужны.
 
-**Почему не GitHub Actions cron:** job живёт максимум 6 часов, запуск по расписанию задерживается или пропускается, диск не сохраняется, сессия лежит в секретах. Только аварийный вариант.
+**GitHub Actions (без своего сервера, работает 24/7):** `bot.yml` держит бота почти 6 часов за запуск и перезапускается по cron каждые 3 часа; очередь `concurrency` не даёт двум процессам работать одновременно, поэтому пауз почти нет.
+```bash
+gh repo create tg-claude-userbot-state --private   # приватный репозиторий для bot.sqlite3
+for k in TG_BOT_TOKEN TG_API_HASH TG_SESSION OWNER_ID LLM_API_KEY; do gh secret set $k; done
+gh secret set STATE_TOKEN --body "$(gh auth token)"  # доступ к state-репо
+gh workflow run bot.yml                              # ручной запуск; вход minutes задаёт длительность
+```
+Состояние (задачи, история) сохраняется в приватный репозиторий `tg-claude-userbot-state` шагом «Save state» при каждом завершении/отмене job. Ограничения: job не дольше 6 часов (cron может задержаться), в секретах лежит `TG_SESSION` — пользователь с правами на репозиторий имеет доступ к аккаунту.
 
 Всегда запускайте ровно один экземпляр: два процесса с одной сессией могут её аннулировать и дублировать сообщения.
 
