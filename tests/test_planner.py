@@ -47,10 +47,10 @@ def test_empty_instruction_defaults_to_generated_comment():
     assert p.text.instruction
 
 
-def test_loop_keeps_default_count():
+def test_loop_default_is_unlimited():
     p = plan('{"action":"comment_loop","target":{},"schedule":{"interval_seconds":300}}',
              "комментируй t.me/chan/5 каждые 5 минут")
-    assert (p.action, p.schedule.max_runs, p.schedule.interval_seconds) == ("comment_loop", 100, 300)
+    assert (p.action, p.schedule.max_runs, p.schedule.interval_seconds) == ("comment_loop", 0, 300)
 
 
 def test_delay_parsed_as_interval_is_fixed():
@@ -64,3 +64,26 @@ def test_explicit_count_makes_loop():
     p = plan('{"action":"comment_once","target":{},"schedule":{"max_runs":5}}',
              "оставь 5 комментариев t.me/chan/5")
     assert (p.action, p.schedule.max_runs) == ("comment_loop", 5)
+
+
+def test_unlimited_count_kept():
+    p = plan('{"action":"comment_loop","target":{},"schedule":{"max_runs":0,"interval_seconds":30}}',
+             "комментируй t.me/chan/5 каждые 30 секунд бесконечно")
+    assert (p.action, p.schedule.max_runs, p.schedule.interval_seconds) == ("comment_loop", 0, 30)
+
+
+def test_ask_needs_no_target():
+    p = plan('{"action":"ask","text":{"mode":"fixed","fixed":"2+2?"}}', "сколько будет 2+2")
+    assert p.action == "ask" and p.text.fixed == "2+2?"
+
+
+def test_react_requires_post_and_keeps_emoji():
+    p = plan('{"action":"react","target":{"emoji":"🔥"}}', "поставь огонь на t.me/chan/5")
+    assert (p.action, p.target.post_id, p.target.emoji) == ("react", 5, "🔥")
+    assert plan('{"action":"react","target":{"emoji":"🔥"}}', "поставь огонь").action == "noop"
+
+
+def test_poll_gets_default_options():
+    p = plan('{"action":"send_poll","target":{}}', "создай опрос в t.me/chan/5")
+    assert p.action == "send_poll" and p.target.options == ["Да", "Нет"]
+    assert p.text.instruction

@@ -2,8 +2,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Action = Literal["comment_loop", "comment_once", "send_message", "reply_message", "read_messages",
-                 "update_task", "cancel_task", "pause_task", "resume_task", "help", "noop"]
+Action = Literal[
+    "comment_loop", "comment_once", "send_message", "reply_message", "read_messages",
+    "search_messages", "list_dialogs", "chat_info", "react", "delete_messages",
+    "edit_message", "forward_messages", "pin_message", "unpin_message", "send_poll",
+    "send_file", "mark_read", "join_chat", "leave_chat", "ask",
+    "update_task", "cancel_task", "pause_task", "resume_task", "help", "noop",
+]
 
 
 class Target(BaseModel):
@@ -12,6 +17,10 @@ class Target(BaseModel):
     post_id: int | None = None
     query: str | None = None
     task_id: int | None = None
+    emoji: str | None = None
+    to_chat: str | None = None
+    options: list[str] | None = None
+    media_url: str | None = None
 
 
 class Text(BaseModel):
@@ -22,9 +31,9 @@ class Text(BaseModel):
 
 
 class Schedule(BaseModel):
-    start_delay_seconds: int | None = Field(None, ge=0, le=31_536_000)
-    interval_seconds: int | None = Field(None, ge=0, le=31_536_000)
-    max_runs: int | None = Field(None, ge=1, le=1000)
+    start_delay_seconds: int | None = Field(None, ge=0)
+    interval_seconds: int | None = Field(None, ge=0)
+    max_runs: int | None = Field(None, ge=0)  # 0 = без ограничений
     jitter_seconds: int | None = Field(None, ge=0)
 
 

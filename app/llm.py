@@ -22,7 +22,7 @@ class LLM:
         if not self.model:
             await self.pick_model()
         res = await self.client.chat.completions.create(
-            model=self.model, max_tokens=800,
+            model=self.model, max_tokens=2048,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             **kwargs,
         )

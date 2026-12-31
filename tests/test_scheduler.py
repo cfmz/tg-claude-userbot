@@ -44,7 +44,8 @@ async def setup(max_runs=1):
 
 def test_next_run():
     assert next_run(100, 600, 0) == 700
-    assert next_run(100, 10, 0) == 160
+    assert next_run(100, 10, 0) == 110
+    assert next_run(100, 0, 0) == 101
 
 
 def test_comment_goes_to_discussion_and_finishes():

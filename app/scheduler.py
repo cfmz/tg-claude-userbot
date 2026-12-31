@@ -13,9 +13,12 @@ from app.tglink import PostRef
 
 log = logging.getLogger(__name__)
 
+TEXT_ACTIONS = {"comment_loop", "comment_once", "send_message", "reply_message",
+                "send_poll", "send_file", "ask", "edit_message"}
+
 
 def next_run(now: float, interval: int, jitter: int, rnd=random.uniform) -> float:
-    return now + max(60, interval + rnd(-jitter, jitter))
+    return now + max(1, interval + rnd(-jitter, jitter))
 
 
 class Scheduler:
@@ -46,32 +49,17 @@ class Scheduler:
             if task and task["status"] == "active":
                 await self.run_task(task)
 
-    async def _postpone_for_limits(self, task, channel) -> bool:
-        now = self.clock()
-        hour = await self.storage.sent_since(now - 3600)
-        if len(hour) >= self.settings.max_actions_per_hour:
-            await self.storage.update(task["id"], next_run_at=hour[0] + 3601)
-            return True
-        if task["action"].startswith("comment"):
-            recent = await self.storage.sent_since(now - 60, channel)
-            if recent:
-                await self.storage.update(task["id"], next_run_at=recent[-1] + 61)
-                return True
-        return False
-
     async def run_task(self, task):
         target = json.loads(task["target_json"])
-        channel = str(target["chat"]).lower()
+        channel = str(target.get("chat", "")).lower()
         dry = bool(task["dry_run"]) or self.settings.dry_run or await self.storage.get("dry_run") == "1"
-        if not dry and await self._postpone_for_limits(task, channel):
-            return
-        text = task["pending_text"]
-        if not text:
+        text = task["pending_text"] or ""
+        if task["action"] in TEXT_ACTIONS and not text:
             if task["text_mode"] == "fixed":
-                text = task["fixed_text"]
+                text = task["fixed_text"] or ""
             else:
                 used = await self.storage.texts(task["id"])
-                text = await textgen.generate(self.llm, task["instruction"], target.get("language", "ru"), used)
+                text = await textgen.generate(self.llm, task["instruction"] or "", target.get("language", "ru"), used)
         started = self.clock()
         # Claim the slot before sending so a crash cannot cause an immediate duplicate.
         await self.storage.update(
@@ -88,7 +76,7 @@ class Scheduler:
         error = None
         for attempt in range(3):
             try:
-                await self.actions.execute(task["action"], target["chat"], target.get("post_id"), text, dry)
+                await self.actions.execute(task["action"], target, text, dry)
                 error = None
                 break
             except errors.FloodWaitError as e:
@@ -122,7 +110,8 @@ class Scheduler:
         ok = error is None
         # A failed attempt does not consume one of max_runs.
         done = task["runs_done"] + (1 if ok else 0)
-        status = "failed" if fatal else "done" if done >= task["max_runs"] else "active"
+        unlimited = not task["max_runs"]
+        status = "failed" if fatal else "active" if unlimited or done < task["max_runs"] else "done"
         await self.storage.add_run(task["id"], started, ok, text, error, channel, ok and not dry)
         fields = dict(runs_done=done, status=status, pending_text=None,
                       failures=0 if ok else task["failures"] + 1)

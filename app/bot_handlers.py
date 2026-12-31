@@ -211,8 +211,38 @@ class Handlers:
             except (ActionError, ValueError) as e:
                 return [(f"Не смог прочитать: {bot_ui.esc(e)}", None)]
             return [("\n".join(bot_ui.esc(line) for line in lines) or "Сообщений нет.", None)]
+        if plan.action == "list_dialogs":
+            try:
+                lines = await self.actions.dialogs()
+            except Exception as e:
+                return [(f"Не смог получить список чатов: {bot_ui.esc(e)}", None)]
+            return [("\n".join(bot_ui.esc(line) for line in lines) or "Чатов нет.", None)]
+        if plan.action == "search_messages":
+            if not plan.target.chat or not plan.target.query:
+                return [("Нужен чат и слово для поиска.", None)]
+            try:
+                lines = await self.actions.search(parse_target(plan.target.chat), plan.target.query)
+            except (ActionError, ValueError) as e:
+                return [(f"Не смог искать: {bot_ui.esc(e)}", None)]
+            return [("\n".join(bot_ui.esc(line) for line in lines) or "Ничего не нашёл.", None)]
+        if plan.action == "chat_info":
+            if not plan.target.chat:
+                return [("Нужен чат или канал.", None)]
+            try:
+                lines = await self.actions.chat_info(parse_target(plan.target.chat))
+            except (ActionError, ValueError) as e:
+                return [(f"Не смог получить информацию: {bot_ui.esc(e)}", None)]
+            return [("\n".join(bot_ui.esc(line) for line in lines), None)]
+        if plan.action == "ask":
+            try:
+                answer = await self.llm.text(
+                    plan.text.fixed or plan.text.instruction or text,
+                    plan.text.language or "ru", [])
+            except Exception as e:
+                return [(f"Не смог ответить: {bot_ui.esc(e)}", None)]
+            return [(bot_ui.esc(answer), None)]
         s = plan.schedule
-        chat = parse_target(plan.target.chat)
+        chat = parse_target(plan.target.chat) if plan.target.chat else None
         if plan.action.startswith("comment"):
             if plan.target.post_id:
                 try:
@@ -224,11 +254,32 @@ class Handlers:
                     await self.actions.entity(chat)
                 except ValueError as e:
                     return [(f"Не нашёл канал: {bot_ui.esc(e)}", None)]
+        elif chat is not None:
+            try:
+                await self.actions.entity(chat)
+            except Exception as e:
+                return [(f"Не нашёл чат: {bot_ui.esc(e)}", None)]
+        if plan.action == "send_file" and not plan.target.media_url:
+            return [("Нужна ссылка на фото или файл (https://…).", None)]
+        if plan.action == "forward_messages" and plan.target.to_chat:
+            try:
+                await self.actions.entity(parse_target(plan.target.to_chat))
+            except Exception as e:
+                return [(f"Не нашёл чат для пересылки: {bot_ui.esc(e)}", None)]
+        target = {
+            "chat": chat,
+            "post_id": plan.target.post_id,
+            "link": plan.target.link,
+            "language": plan.text.language or "ru",
+        }
+        for key in ("emoji", "to_chat", "options", "media_url", "query"):
+            value = getattr(plan.target, key)
+            if value:
+                target[key] = value
         first = time.time() + s.start_delay_seconds
         tid = await self.storage.add_task(
             action=plan.action,
-            target_json=json.dumps({"chat": chat, "post_id": plan.target.post_id,
-                                    "link": plan.target.link, "language": plan.text.language or "ru"}),
+            target_json=json.dumps(target, ensure_ascii=False),
             text_mode=plan.text.mode, instruction=plan.text.instruction, fixed_text=plan.text.fixed,
             interval_seconds=s.interval_seconds, jitter_seconds=s.jitter_seconds, max_runs=s.max_runs,
             next_run_at=first, dry_run=int(plan.dry_run),
@@ -236,9 +287,11 @@ class Handlers:
         report = [
             f"✅ <b>Задача #{tid} создана</b>",
             bot_ui.esc(plan.explanation),
-            f"Цель: {bot_ui.link(plan.target.link)}",
+            f"Цель: {bot_ui.link(plan.target.link or plan.target.media_url)}"
+            if (plan.target.link or plan.target.media_url) else "Цель: —",
             ("Один запуск" if s.max_runs == 1 else
-             f"Запусков: <b>{s.max_runs}</b> · интервал: <b>{bot_ui.duration(s.interval_seconds)}</b>"),
+             f"Запусков: <b>{'∞' if not s.max_runs else s.max_runs}</b> · "
+             f"интервал: <b>{bot_ui.duration(s.interval_seconds)}</b>"),
             f"Первый запуск: {bot_ui.when(first, self.settings.tz)}",
         ]
         report += [bot_ui.esc(n) for n in notes]

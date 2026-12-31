@@ -16,7 +16,6 @@ class Settings(BaseSettings):
     llm_model: str = ""
     dry_run: bool = False
     notify: str = "each"
-    max_actions_per_hour: int = 30
     db_path: str = "/data/bot.sqlite3"
     log_level: str = "INFO"
     log_file: str = ""

@@ -55,7 +55,6 @@ jobs:
           DB_PATH: data/bot.sqlite3
           DRY_RUN: "false"
           NOTIFY: each
-          MAX_ACTIONS_PER_HOUR: "30"
           LOG_LEVEL: INFO
           TZ: Europe/Samara
           RUN_MINUTES: ${{ github.event.inputs.minutes || '342' }}

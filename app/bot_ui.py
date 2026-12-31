@@ -11,6 +11,21 @@ ACTION_NAMES = {
     "send_message": "сообщение в чат",
     "reply_message": "ответ на сообщение",
     "read_messages": "чтение чата",
+    "search_messages": "поиск сообщений",
+    "list_dialogs": "список чатов",
+    "chat_info": "информация о чате",
+    "react": "реакция на сообщение",
+    "delete_messages": "удаление сообщения",
+    "edit_message": "изменение сообщения",
+    "forward_messages": "пересылка сообщения",
+    "pin_message": "закрепление сообщения",
+    "unpin_message": "открепление сообщения",
+    "send_poll": "опрос",
+    "send_file": "отправка файла",
+    "mark_read": "отметить прочитанным",
+    "join_chat": "вступление в чат",
+    "leave_chat": "выход из чата",
+    "ask": "ответ на вопрос",
 }
 
 STATUS_NAMES = {
@@ -22,13 +37,21 @@ STATUS_NAMES = {
 }
 
 HELP = (
-    "<b>Что я умею</b>\n"
-    "Напиши обычным текстом, например:\n"
+    "<b>Я умею всё, что умеет аккаунт в Telegram</b>\n"
+    "Пиши обычным текстом, например:\n"
     "• «оставь любой комментарий в <code>https://t.me/channel</code> через 10 часов» — "
     "один запуск, пост выберу сам\n"
     "• «комментируй <code>https://t.me/channel/123</code> каждые 10 минут, 50 раз» — цикл\n"
+    "• «пиши в <code>@chatname</code> каждые 5 минут бесконечно» — без ограничений\n"
     "• «отправь в <code>@chatname</code> «всем привет»»\n"
-    "• «прочитай последние сообщения <code>@chatname</code>»\n"
+    "• «прочитай последние сообщения <code>@chatname</code>» · «найди в <code>@chat</code> слово X»\n"
+    "• «покажи мои чаты» · «что за чат <code>@chatname</code>»\n"
+    "• «поставь ❤️ на <code>https://t.me/channel/123</code>» · «удали сообщение …»\n"
+    "• «перешли <code>https://t.me/channel/123</code> в <code>@other</code>»\n"
+    "• «закрепи/открепи …» · «создай опрос … с вариантами …»\n"
+    "• «отправь фото <code>https://…</code> в <code>@chat</code>»\n"
+    "• «вступи в <code>@chat</code>» · «выйди из <code>@chat</code>» · «отметь прочитанным …»\n"
+    "• «измени сообщение … на …» · «ответь на вопрос …»\n"
     "• ответом на отчёт: «каждые 5 минут», «через 2 часа», «отмени», «пауза»\n"
     "• перешли пост и напиши, что с ним сделать\n\n"
     "<b>Команды</b>\n"
@@ -72,7 +95,7 @@ def when(ts: float, tz: str) -> str:
 
 
 def duration(seconds) -> str:
-    seconds = max(0, int(seconds))
+    seconds = max(0, int(seconds or 0))
     if seconds < 60:
         return f"{seconds} с"
     if seconds < 3600:
@@ -83,15 +106,19 @@ def duration(seconds) -> str:
     return f"{hours} ч {minutes} мин" if minutes else f"{hours} ч"
 
 
+def runs_label(done: int, max_runs: int) -> str:
+    return f"{done} из ∞" if not max_runs else f"{done} из {max_runs}"
+
+
 def task_line(t: dict, tz: str) -> str:
     target = json.loads(t["target_json"])
     action = ACTION_NAMES.get(t["action"], t["action"])
     status = STATUS_NAMES.get(t["status"], t["status"])
-    url = target.get("link")
+    url = target.get("link") or target.get("media_url")
     lines = [
         f"<b>Задача #{t['id']}</b> · {esc(action)}",
         f"Цель: {link(url)}" if url else "Цель: —",
-        f"Статус: <b>{esc(status)}</b> · {t['runs_done']} из {t['max_runs']}",
+        f"Статус: <b>{esc(status)}</b> · {runs_label(t['runs_done'], t['max_runs'])}",
     ]
     if t["status"] == "active" and t.get("next_run_at"):
         lines.append(f"Следующий запуск: {esc(when(t['next_run_at'], tz))}")
@@ -110,7 +137,8 @@ def run_report(task, ok, text, error, done, started, tz, dry) -> str:
         lines.append("<i>Холостой режим — сообщение не отправлено.</i>")
     lines.append(f"Текст: «{esc(text)}»")
     lines.append(f"Время: {esc(when(started, tz))}")
-    lines.append(f"Осталось запусков: {max(0, task['max_runs'] - done)} из {task['max_runs']}")
+    lines.append(f"Запусков: {done}" + (" (без ограничений)" if not task["max_runs"]
+                                         else f" из {task['max_runs']}"))
     if error:
         lines.append(f"Ошибка: {esc(error)}")
     return "\n".join(lines)

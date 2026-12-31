@@ -30,7 +30,13 @@ def test_run_report_escapes_text():
     task = {"id": 7, "max_runs": 3}
     report = bot_ui.run_report(task, True, "<script>", None, 1, 0, "Europe/Samara", False)
     assert "&lt;script&gt;" in report and "<script>" not in report
-    assert "2 из 3" in report
+    assert "Запусков: 1 из 3" in report
 
     report = bot_ui.run_report(task, False, "x", "bad <err>", 1, 0, "Europe/Samara", True)
     assert "&lt;err&gt;" in report and "Холостой режим" in report
+
+
+def test_run_report_unlimited():
+    task = {"id": 9, "max_runs": 0}
+    report = bot_ui.run_report(task, True, "текст", None, 42, 0, "Europe/Samara", False)
+    assert "без ограничений" in report
