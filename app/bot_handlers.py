@@ -207,13 +207,14 @@ class Handlers:
         await self.storage.set("forward", "")  # a forwarded target is used once
         if plan.action == "read_messages":
             try:
-                lines = await self.actions.read(parse_target(plan.target.chat))
+                lines = await self.actions.read(parse_target(plan.target.chat),
+                                                limit=plan.target.count or 10)
             except (ActionError, ValueError) as e:
                 return [(f"Не смог прочитать: {bot_ui.esc(e)}", None)]
             return [("\n".join(bot_ui.esc(line) for line in lines) or "Сообщений нет.", None)]
         if plan.action == "list_dialogs":
             try:
-                lines = await self.actions.dialogs()
+                lines = await self.actions.dialogs(limit=plan.target.count or 30)
             except Exception as e:
                 return [(f"Не смог получить список чатов: {bot_ui.esc(e)}", None)]
             return [("\n".join(bot_ui.esc(line) for line in lines) or "Чатов нет.", None)]
@@ -221,7 +222,8 @@ class Handlers:
             if not plan.target.chat or not plan.target.query:
                 return [("Нужен чат и слово для поиска.", None)]
             try:
-                lines = await self.actions.search(parse_target(plan.target.chat), plan.target.query)
+                lines = await self.actions.search(
+                    parse_target(plan.target.chat), plan.target.query, limit=plan.target.count or 20)
             except (ActionError, ValueError) as e:
                 return [(f"Не смог искать: {bot_ui.esc(e)}", None)]
             return [("\n".join(bot_ui.esc(line) for line in lines) or "Ничего не нашёл.", None)]
@@ -235,9 +237,9 @@ class Handlers:
             return [("\n".join(bot_ui.esc(line) for line in lines), None)]
         if plan.action == "ask":
             try:
-                answer = await self.llm.text(
+                answer = await self.llm.answer(
                     plan.text.fixed or plan.text.instruction or text,
-                    plan.text.language or "ru", [])
+                    plan.text.language or "ru")
             except Exception as e:
                 return [(f"Не смог ответить: {bot_ui.esc(e)}", None)]
             return [(bot_ui.esc(answer), None)]

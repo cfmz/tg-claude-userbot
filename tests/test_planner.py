@@ -87,3 +87,10 @@ def test_poll_gets_default_options():
     p = plan('{"action":"send_poll","target":{}}', "создай опрос в t.me/chan/5")
     assert p.action == "send_poll" and p.target.options == ["Да", "Нет"]
     assert p.text.instruction
+
+
+def test_count_and_read_ignores_post():
+    p = plan('{"action":"read_messages","target":{"count":20}}',
+             "прочитай последние 20 сообщений t.me/chan/5")
+    assert p.action == "read_messages"
+    assert p.target.count == 20 and p.target.post_id is None

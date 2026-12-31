@@ -22,7 +22,7 @@ class LLM:
         if not self.model:
             await self.pick_model()
         res = await self.client.chat.completions.create(
-            model=self.model, max_tokens=2048,
+            model=self.model, max_tokens=4096,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             **kwargs,
         )
@@ -39,3 +39,8 @@ class LLM:
             f"Напиши только сам текст сообщения, без пояснений и кавычек. Язык: {language}.",
             f"{instruction}\nНе повторяй эти тексты: {used}",
         )
+
+    async def answer(self, question, language="ru") -> str:
+        system = ("Ответь на сообщение пользователя по существу. "
+                  f"Только сам ответ, без пояснений. Язык: {language}.")
+        return await self._chat(system, question)

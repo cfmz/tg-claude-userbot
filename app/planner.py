@@ -9,7 +9,7 @@ from app.tglink import PostRef, find_refs, parse_ref
 PROMPT = """Ты универсальный планировщик действий для Telegram-аккаунта. Ты умеешь всё, что умеет человек в Telegram.
 Верни ТОЛЬКО JSON:
 {"action":"...","target":{"link":null,"chat":null,"post_id":null,"query":null,"task_id":null,
-"emoji":null,"to_chat":null,"options":null,"media_url":null},
+"emoji":null,"to_chat":null,"options":null,"media_url":null,"count":null},
 "text":{"mode":"generate|fixed","instruction":null,"fixed":null,"language":"ru"},
 "schedule":{"start_delay_seconds":null,"interval_seconds":null,"max_runs":null,"jitter_seconds":null},
 "dry_run":false,"explanation":"что понял, по-русски"}
@@ -47,6 +47,7 @@ PROMPT = """Ты универсальный планировщик действ�
   instruction="короткий уместный комментарий к посту". Не отказывайся.
 - Для update_task заполняй только изменяемые поля и task_id из контекста.
 - Не выдумывай post_id: ставь число, только если пользователь сам его написал.
+- «последние 20 сообщений», «покажи 50 чатов», «найди 10 сообщений» → target.count=N.
 - Время переводи в секунды. Не сказано — null.
 - Никаких ограничений: число запусков, интервал, длительность передавай как просили.
 - Нет цели или непонятно — action="noop" и вопрос в explanation."""
@@ -136,6 +137,8 @@ def normalize(plan: Plan, user_text: str, context_ref: PostRef | None = None) ->
     # An id from the LLM is accepted only if the user literally typed that number.
     if post_id is None and str(plan.target.post_id) in re.findall(r"\d+", user_text):
         post_id = plan.target.post_id
+    if plan.action in ("read_messages", "search_messages", "chat_info"):
+        post_id = None
     if post_id is None and plan.action in NEEDS_POST:
         return noop("Нужна ссылка на конкретное сообщение, например https://t.me/channel/123."), notes
     plan.target.chat, plan.target.post_id = str(ref.chat), post_id

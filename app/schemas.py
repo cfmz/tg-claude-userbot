@@ -21,6 +21,7 @@ class Target(BaseModel):
     to_chat: str | None = None
     options: list[str] | None = None
     media_url: str | None = None
+    count: int | None = Field(None, ge=1, le=500)
 
 
 class Text(BaseModel):

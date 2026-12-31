@@ -10,7 +10,7 @@ WORDS = [
 
 def clean(text: str) -> str:
     text = re.sub(r"[\"«»“”„]", "", text or "")
-    return re.sub(r"\s+", " ", text).strip()[:400].rstrip()
+    return re.sub(r"\s+", " ", text).strip()[:3800].rstrip()
 
 
 def fallback(used: list[str]) -> str:
