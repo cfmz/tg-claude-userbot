@@ -10,7 +10,7 @@ from telethon.errors import BadRequestError
 from app import bot_ui
 from app.actions import ActionError
 from app.planner import make_plan
-from app.tglink import PostRef, from_forward, parse_ref
+from app.tglink import from_forward, parse_ref
 
 log = logging.getLogger(__name__)
 NOT_AUTHORIZED = "Аккаунт не авторизован, выполните <code>python -m app.login</code>"
@@ -214,17 +214,16 @@ class Handlers:
         s = plan.schedule
         chat = parse_target(plan.target.chat)
         if plan.action.startswith("comment"):
-            if not plan.target.post_id:
+            if plan.target.post_id:
                 try:
-                    plan.target.post_id = await self.actions.pick_post(chat)
+                    await self.actions.discussion(chat, plan.target.post_id, join=True)
                 except (ActionError, ValueError) as e:
-                    return [(f"Не смог выбрать пост: {bot_ui.esc(e)}", None)]
-                plan.target.link = PostRef(chat, plan.target.post_id).link
-                notes.append(f"Выбрал пост: {plan.target.link}")
-            try:
-                await self.actions.discussion(chat, plan.target.post_id, join=True)
-            except (ActionError, ValueError) as e:
-                return [(f"Не могу комментировать: {bot_ui.esc(e)}", None)]
+                    return [(f"Не могу комментировать: {bot_ui.esc(e)}", None)]
+            else:
+                try:
+                    await self.actions.entity(chat)
+                except ValueError as e:
+                    return [(f"Не нашёл канал: {bot_ui.esc(e)}", None)]
         first = time.time() + s.start_delay_seconds
         tid = await self.storage.add_task(
             action=plan.action,

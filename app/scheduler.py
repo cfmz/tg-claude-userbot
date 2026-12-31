@@ -9,6 +9,7 @@ from telethon import errors
 from app import bot_ui, textgen
 from app.actions import ActionError
 from app.bot_ui import run_report
+from app.tglink import PostRef
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +77,14 @@ class Scheduler:
         await self.storage.update(
             task["id"], next_run_at=next_run(started, task["interval_seconds"], task["jitter_seconds"])
         )
+        if task["action"].startswith("comment") and not target.get("post_id"):
+            try:
+                target["post_id"] = await self.actions.pick_post(target["chat"])
+            except (ActionError, errors.RPCError, ValueError) as e:
+                await self._finish(task, started, text, str(e), channel)
+                return
+            target["link"] = PostRef(target["chat"], target["post_id"]).link
+            await self.storage.update(task["id"], target_json=json.dumps(target))
         error = None
         for attempt in range(3):
             try:

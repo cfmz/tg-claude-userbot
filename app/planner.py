@@ -71,7 +71,7 @@ def normalize(plan: Plan, user_text: str, context_ref: PostRef | None = None) ->
         plan.target.chat, plan.target.post_id = str(ref.chat), post_id
         plan.target.link = PostRef(ref.chat, post_id).link
         if post_id is None and plan.action.startswith("comment"):
-            notes.append("Пост не указан — выберу подходящий в канале.")
+            notes.append("Пост не указан — выберу подходящий в момент запуска.")
         if plan.action == "read_messages":
             return plan, notes
         if plan.text.mode == "fixed" and not (plan.text.fixed or "").strip():

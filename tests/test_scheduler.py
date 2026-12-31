@@ -21,6 +21,9 @@ class FakeClient:
     async def send_message(self, peer, text, reply_to=None):
         self.sent.append((peer.id, text, reply_to))
 
+    async def get_messages(self, peer, limit=15):
+        return [NS(id=70)]
+
 
 async def setup(max_runs=1):
     st = await Storage(":memory:").open()
@@ -62,5 +65,28 @@ def test_no_catch_up_after_restart():
         await sch.tick()
         assert len(client.sent) == 1
         assert (await st.task(tid))["next_run_at"] == 10_600
+
+    asyncio.run(go())
+
+
+def test_picks_post_at_run_time_when_not_set():
+    async def go():
+        st = await Storage(":memory:").open()
+        client = FakeClient()
+
+        async def notify(text, error=False):
+            pass
+
+        cfg = NS(dry_run=False, max_actions_per_hour=30, tz="Europe/Samara")
+        sch = Scheduler(st, Actions(client, pause=(0, 0)), None, notify, cfg, clock=lambda: 10_000.0)
+        tid = await st.add_task(
+            action="comment_once",
+            target_json=json.dumps({"chat": "@c", "post_id": None, "link": "https://t.me/c"}),
+            text_mode="fixed", fixed_text="привет", interval_seconds=600, jitter_seconds=0,
+            max_runs=1, next_run_at=0)
+        await sch.tick()
+        assert client.sent == [(5, "привет", 77)]
+        row = await st.task(tid)
+        assert row["status"] == "done" and json.loads(row["target_json"])["post_id"] == 70
 
     asyncio.run(go())
