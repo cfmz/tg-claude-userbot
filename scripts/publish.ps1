@@ -35,11 +35,12 @@ if (-not $name) { & $git config user.name $owner }
 $email = & $git config --get user.email 2>$null
 if (-not $email) { & $git config user.email "$owner@users.noreply.github.com" }
 & $git add -A
-& $git diff --cached --quiet
-if ($LASTEXITCODE -ne 0) {
+$pending = $null
+try { & $git diff --cached --quiet; $pending = $LASTEXITCODE } catch { $pending = 1 }
+if ($pending -ne 0) {
     & $git commit -m "tg-claude-userbot: bot + userbot executor, planner, scheduler, tests" | Out-Null
 }
-& $git remote remove origin 2>$null
+try { & $git remote remove origin 2>$null } catch { }
 & $git remote add origin "https://github.com/$owner/$Name.git"
 $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$token"))
 & $git -c "http.extraHeader=Authorization: Basic $auth" push -u origin main

@@ -68,7 +68,7 @@ fly deploy --ha=false
 ## Публикация на GitHub
 Положите токен (classic с правом `repo` или fine-grained с `Contents: read/write` и `Administration: read/write`) в файл `.github-token` в папке проекта или на уровень выше — он в `.gitignore` и в коммит не попадёт. Затем:
 ```powershell
-pwsh scripts/publish.ps1     # Windows
+powershell -ExecutionPolicy Bypass -File scripts/publish.ps1   # Windows
 ```
 ```bash
 bash scripts/publish.sh      # Linux / macOS / Git Bash
