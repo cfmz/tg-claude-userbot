@@ -6,7 +6,7 @@ import time
 
 from telethon import errors
 
-from app import textgen
+from app import bot_ui, textgen
 from app.actions import ActionError
 from app.bot_ui import run_report
 
@@ -94,7 +94,9 @@ class Scheduler:
                         return
                     await self.storage.update(task["id"], pending_text=text, failures=failures,
                                               next_run_at=self.clock() + e.seconds + 2)
-                    await self.notify(f"⏳ #{task['id']}: {error}, повторю тот же текст.", error=True)
+                    await self.notify(
+                        f"⏳ <b>Задача #{task['id']}</b>: {bot_ui.esc(error)}. Повторю тот же текст.",
+                        error=True)
                     return
                 await self.sleep(e.seconds + 2)
             except (ActionError, errors.RPCError, ValueError) as e:
@@ -122,4 +124,4 @@ class Scheduler:
         await self.notify(run_report(task, ok, text, error, done, started, self.settings.tz, dry), error=not ok)
         if fields["status"] in ("done", "failed"):
             word = "выполнена" if fields["status"] == "done" else "остановлена с ошибкой"
-            await self.notify(f"Задача #{task['id']} {word}.", error=True)
+            await self.notify(f"🏁 <b>Задача #{task['id']}</b> {word}.", error=True)

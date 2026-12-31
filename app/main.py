@@ -1,11 +1,14 @@
 import asyncio
 import logging
+import re
 import signal
 
 import telethon
 from telethon import TelegramClient, functions, types
+from telethon.errors import BadRequestError
 from telethon.sessions import StringSession
 
+from app import bot_ui
 from app.access import Access
 from app.actions import Actions
 from app.bot_handlers import Handlers
@@ -58,7 +61,10 @@ async def main():
         owner = access.owner_id or int(await storage.get("owner_id") or 0)
         if owner and mode != "none" and (error or mode == "each"):
             try:
-                await bot.send_message(owner, text, link_preview=False, parse_mode=None)
+                await bot.send_message(owner, bot_ui.clip(text), link_preview=False, parse_mode="html")
+            except BadRequestError:
+                await bot.send_message(owner, re.sub(r"<[^>]+>", "", text)[:4000],
+                                       link_preview=False, parse_mode=None)
             except Exception as e:
                 log.warning("notify failed: %s", e)
 

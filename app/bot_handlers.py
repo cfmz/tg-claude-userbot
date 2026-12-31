@@ -5,6 +5,7 @@ import re
 import time
 
 from telethon import events
+from telethon.errors import BadRequestError
 
 from app import bot_ui
 from app.actions import ActionError
@@ -12,7 +13,10 @@ from app.planner import make_plan
 from app.tglink import from_forward, parse_ref
 
 log = logging.getLogger(__name__)
-NOT_AUTHORIZED = "Аккаунт не авторизован, выполните python -m app.login"
+NOT_AUTHORIZED = "Аккаунт не авторизован, выполните <code>python -m app.login</code>"
+NOTIFY_NAMES = {"on": "включены (каждый запуск)", "off": "выключены", "errors": "только ошибки"}
+STATUS_NAMES = {"active": "активна", "paused": "на паузе", "done": "выполнена",
+                "failed": "остановлена с ошибкой", "cancelled": "отменена"}
 
 
 class Handlers:
@@ -36,18 +40,23 @@ class Handlers:
             return [(bot_ui.task_line(t, tz), bot_ui.task_buttons(t["id"])) for t in tasks] or [("Задач нет.", None)]
         if name == "ping":
             state = "залогинен" if self.authorized() else "не авторизован"
-            text = (f"Аптайм {int(time.time() - self.started)} с\nЮзербот: {state}\n"
-                    f"Модель: {self.llm.model}\nАктивных задач: {await st.active_count()}")
+            text = "\n".join([
+                "🟢 <b>Бот на связи</b>",
+                f"⏱ Аптайм: {bot_ui.duration(time.time() - self.started)}",
+                f"👤 Юзербот: {state}",
+                f"🤖 Модель: {bot_ui.code(self.llm.model)}",
+                f"📋 Активных задач: {await st.active_count()}",
+            ])
             return [(text, None)]
         if name == "notify" and args and args[0] in ("on", "off", "errors"):
             await st.set("notify", {"on": "each", "off": "none", "errors": "errors"}[args[0]])
-            return [(f"Отчёты: {args[0]}", None)]
+            return [(f"🔔 Отчёты: <b>{NOTIFY_NAMES[args[0]]}</b>", None)]
         if name == "dryrun" and args and args[0] in ("on", "off"):
             value = int(args[0] == "on")
             if len(args) == 1:
                 await st.set("dry_run", str(value))
                 note = " (DRY_RUN=true в .env всё равно действует)" if self.settings.dry_run else ""
-                return [(f"Глобальный dry run: {args[0]}{note}", None)]
+                return [(f"🧪 Глобальный холостой режим: <b>{'вкл' if value else 'выкл'}</b>{note}", None)]
         task_id = args[-1].lstrip("#") if args else ""
         task = await st.task(int(task_id)) if task_id.isdigit() else None
         if name not in ("status", "cancel", "pause", "resume", "dryrun") or not task:
@@ -57,24 +66,39 @@ class Handlers:
             await st.update(tid, dry_run=int(args[0] == "on"))
         elif name == "status":
             lines = [bot_ui.task_line(task, tz),
-                     (f"Интервал {task['interval_seconds']} с ±{task['jitter_seconds']}, "
-                      f"dry run: {bool(task['dry_run'])}")]
-            lines += [f"{bot_ui.when(r['started_at'], tz)} {'ok' if r['ok'] else 'fail'} {r['text']} {r['error'] or ''}"
-                      for r in await st.runs(tid)]
+                     (f"Интервал: {bot_ui.duration(task['interval_seconds'])} ±{task['jitter_seconds']} с · "
+                      f"холостой режим: {'да' if task['dry_run'] else 'нет'}")]
+            runs = await st.runs(tid)
+            if runs:
+                lines.append("<b>Последние запуски</b>")
+            for r in runs:
+                mark = "✅" if r["ok"] else "⚠️"
+                text = f"«{bot_ui.esc(r['text'])}»" if r["text"] else "—"
+                tail = f" — {bot_ui.esc(r['error'])}" if r["error"] else ""
+                lines.append(f"{mark} {bot_ui.when(r['started_at'], tz)} · {text}{tail}")
             return [("\n".join(lines), bot_ui.task_buttons(tid))]
         else:
             allowed = {"pause": ("active",), "resume": ("paused", "failed"), "cancel": ("active", "paused", "failed")}
             if task["status"] not in allowed[name]:
-                return [(f"#{tid} в статусе {task['status']}, действие невозможно.", None)]
+                status = STATUS_NAMES.get(task["status"], task["status"])
+                return [(f"Задача #{tid} в статусе «{status}», действие невозможно.", None)]
             fields = {"status": {"pause": "paused", "resume": "active", "cancel": "cancelled"}[name]}
             if name == "resume":
                 fields.update(failures=0, next_run_at=max(task["next_run_at"], time.time()))
             await st.update(tid, **fields)
         return [(bot_ui.task_line(await st.task(tid), tz), bot_ui.task_buttons(tid))]
 
+    async def _send(self, message, text, buttons=None):
+        text = bot_ui.clip(text)
+        try:
+            await message.reply(text, buttons=buttons, link_preview=False, parse_mode="html")
+        except BadRequestError:
+            plain = re.sub(r"<[^>]+>", "", text)
+            await message.reply(plain, buttons=buttons, link_preview=False, parse_mode=None)
+
     async def _reply(self, event, answers):
         for text, buttons in answers:
-            await event.reply(text[:4000], buttons=buttons, link_preview=False, parse_mode=None)
+            await self._send(event, text, buttons)
 
     async def on_button(self, event):
         if not await self.access.allowed(event.sender_id):
@@ -82,7 +106,7 @@ class Handlers:
         name, task_id = event.data.decode().split(":", 1)
         await event.answer()
         for text, buttons in await self.command(name, [task_id]):
-            await event.respond(text[:4000], buttons=buttons, link_preview=False, parse_mode=None)
+            await self._send(event, text, buttons)
 
     async def on_message(self, event):
         if not event.is_private:
@@ -105,7 +129,7 @@ class Handlers:
                 return [("Не смог определить пост, пришлите ссылку.", None)]
             await self.storage.set("forward", ref.link)
             await self.storage.set(f"msg:{message.id}", ref.link)
-            return [(f"Понял, пост {ref.chat}/{ref.post_id}. Что сделать?", None)]
+            return [(f"Готово, вижу пост {bot_ui.code(f'{ref.chat}/{ref.post_id}')}. Что сделать?", None)]
         if text.startswith("/"):
             parts = text[1:].split()
             return await self.command(parts[0].split("@")[0].lower() if parts else "", parts[1:])
@@ -128,7 +152,7 @@ class Handlers:
         if plan.action == "help":
             return await self.command("help", [])
         if plan.action == "noop":
-            return [(plan.explanation or "Уточните команду.", None)]
+            return [(bot_ui.esc(plan.explanation or "Уточните команду."), None)]
         if plan.action.endswith("_task"):
             tid = plan.target.task_id
             if plan.action != "update_task":
@@ -148,7 +172,8 @@ class Handlers:
             if not fields:
                 return [("Не понял, что изменить.", None)]
             await self.storage.update(tid, **fields)
-            return [("Обновил. " + " ".join(notes), None)] + await self.command("status", [str(tid)])
+            header = "✏️ <b>Обновил</b>" + (" " + bot_ui.esc(" ".join(notes)) if notes else "")
+            return [(header, None)] + await self.command("status", [str(tid)])
 
         if not self.authorized():
             return [(NOT_AUTHORIZED, None)]
@@ -157,15 +182,15 @@ class Handlers:
             try:
                 lines = await self.actions.read(parse_target(plan.target.chat))
             except (ActionError, ValueError) as e:
-                return [(f"Не смог прочитать: {e}", None)]
-            return [("\n".join(lines) or "Сообщений нет.", None)]
+                return [(f"Не смог прочитать: {bot_ui.esc(e)}", None)]
+            return [("\n".join(bot_ui.esc(line) for line in lines) or "Сообщений нет.", None)]
         s = plan.schedule
         chat = parse_target(plan.target.chat)
         if plan.action.startswith("comment"):
             try:
                 await self.actions.discussion(chat, plan.target.post_id, join=True)
             except (ActionError, ValueError) as e:
-                return [(f"Не могу комментировать: {e}", None)]
+                return [(f"Не могу комментировать: {bot_ui.esc(e)}", None)]
         first = time.time() + s.start_delay_seconds
         tid = await self.storage.add_task(
             action=plan.action,
@@ -175,9 +200,14 @@ class Handlers:
             interval_seconds=s.interval_seconds, jitter_seconds=s.jitter_seconds, max_runs=s.max_runs,
             next_run_at=first, dry_run=int(plan.dry_run),
         )
-        report = [f"Задача #{tid}: {plan.explanation}", f"Цель: {plan.target.link}",
-                  f"Запусков: {s.max_runs}, интервал {s.interval_seconds} с",
-                  f"Первый запуск: {bot_ui.when(first, self.settings.tz)}", *notes]
+        report = [
+            f"✅ <b>Задача #{tid} создана</b>",
+            bot_ui.esc(plan.explanation),
+            f"Цель: {bot_ui.link(plan.target.link)}",
+            f"Запусков: <b>{s.max_runs}</b> · интервал: <b>{bot_ui.duration(s.interval_seconds)}</b>",
+            f"Первый запуск: {bot_ui.when(first, self.settings.tz)}",
+        ]
+        report += [bot_ui.esc(n) for n in notes]
         return [("\n".join(report), bot_ui.task_buttons(tid))]
 
 
