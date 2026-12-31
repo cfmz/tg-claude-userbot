@@ -64,3 +64,13 @@ fly deploy --ha=false
 
 ## Проверки
 `pip install -r requirements.txt && ruff check . && pytest -q`
+
+## Публикация на GitHub
+Положите токен (classic с правом `repo` или fine-grained с `Contents: read/write` и `Administration: read/write`) в файл `.github-token` в папке проекта или на уровень выше — он в `.gitignore` и в коммит не попадёт. Затем:
+```powershell
+pwsh scripts/publish.ps1     # Windows
+```
+```bash
+bash scripts/publish.sh      # Linux / macOS / Git Bash
+```
+Скрипт создаст репозиторий `tg-claude-userbot`, закоммитит изменения и запушит `main`.

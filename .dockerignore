@@ -1,4 +1,5 @@
 .env
+.github-token
 *.session
 *.session-journal
 data/
