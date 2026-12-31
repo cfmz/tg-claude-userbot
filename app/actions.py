@@ -4,6 +4,7 @@ import logging
 import random
 
 from telethon import errors
+from telethon.tl.functions.channels import JoinChannelRequest
 from telethon.tl.functions.messages import GetDiscussionMessageRequest, SetTypingRequest
 from telethon.tl.types import PeerChannel, SendMessageTypingAction
 
@@ -32,7 +33,21 @@ class Actions:
             await self.client.get_dialogs()  # a fresh StringSession has no entity cache
             return await self.client.get_input_entity(PeerChannel(chat))
 
-    async def discussion(self, chat, post_id):
+    async def _join(self, group):
+        """Join the discussion group so the userbot is allowed to post there."""
+        try:
+            await self.client(JoinChannelRequest(group))
+        except errors.InviteRequestSentError as e:
+            raise ActionError("нужно вступить в группу обсуждения вручную (заявка на вступление)") from e
+        except errors.ChannelsTooMuchError as e:
+            raise ActionError("слишком много каналов/групп, вступите в группу обсуждения вручную") from e
+        except (errors.ChannelPrivateError, errors.ChatAdminRequiredError,
+                errors.UserBannedInChannelError) as e:
+            raise ActionError("не могу вступить в группу обсуждения: нет доступа") from e
+        except errors.RPCError as e:
+            raise ActionError(f"не удалось вступить в группу обсуждения: {type(e).__name__}") from e
+
+    async def discussion(self, chat, post_id, join=False):
         """Return (discussion group, thread root message id) for a channel post."""
         channel = await self.entity(chat)
         try:
@@ -46,6 +61,8 @@ class Actions:
         group = next((c for c in res.chats if c.id == group_id), None)
         if group is None:
             raise NoComments("не найдена группа обсуждения")
+        if join and getattr(group, "left", False):
+            await self._join(group)
         return group, root.id
 
     async def _type(self, peer, top_id=None):
@@ -57,7 +74,7 @@ class Actions:
 
     async def execute(self, action: str, chat, post_id, text: str, dry_run: bool):
         if action.startswith("comment"):
-            peer, reply_to = await self.discussion(chat, post_id)
+            peer, reply_to = await self.discussion(chat, post_id, join=not dry_run)
             top = reply_to
         else:
             peer, top = await self.entity(chat), None

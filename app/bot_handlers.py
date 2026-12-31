@@ -163,7 +163,7 @@ class Handlers:
         chat = parse_target(plan.target.chat)
         if plan.action.startswith("comment"):
             try:
-                await self.actions.discussion(chat, plan.target.post_id)
+                await self.actions.discussion(chat, plan.target.post_id, join=True)
             except (ActionError, ValueError) as e:
                 return [(f"Не могу комментировать: {e}", None)]
         first = time.time() + s.start_delay_seconds
