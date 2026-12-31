@@ -96,5 +96,5 @@ jobs:
             date -u > .keepalive
             git add .keepalive
             git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "keepalive"
-            git push -q
+            git push -q origin HEAD:main
           fi
