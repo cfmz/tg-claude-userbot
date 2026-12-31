@@ -24,9 +24,43 @@ def test_broken_json():
 
 def test_no_target_and_no_invented_post():
     assert plan(LOOP, "комментируй").action == "noop"
-    assert plan(LOOP, "комментируй @chan").action == "noop"
+    assert plan(LOOP, "комментируй t.me/chan/5").target.post_id == 5
 
 
-def test_defaults():
-    p = plan("Вот: " + LOOP, "комментируй t.me/chan/5")
-    assert (p.target.post_id, p.schedule.max_runs, p.schedule.jitter_seconds) == (5, 100, 120)
+def test_no_count_means_single_run():
+    raw = ('{"action":"comment_loop","target":{},"text":{"instruction":"3 слова"},'
+           '"schedule":{"start_delay_seconds":600}}')
+    p = plan(raw, "прокомментируй t.me/chan/5 через 10 минут")
+    assert (p.action, p.target.post_id) == ("comment_once", 5)
+    assert (p.schedule.max_runs, p.schedule.start_delay_seconds) == (1, 600)
+    assert p.schedule.jitter_seconds == 120
+
+
+def test_channel_without_post_is_not_refused():
+    p = plan('{"action":"comment_once","target":{}}', "оставь комментарий в t.me/chan")
+    assert p.action == "comment_once" and p.target.post_id is None
+    assert p.target.link == "https://t.me/chan"
+
+
+def test_empty_instruction_defaults_to_generated_comment():
+    p = plan('{"action":"comment_once","target":{}}', "оставь любой комментарий t.me/chan/5")
+    assert p.text.instruction
+
+
+def test_loop_keeps_default_count():
+    p = plan('{"action":"comment_loop","target":{},"schedule":{"interval_seconds":300}}',
+             "комментируй t.me/chan/5 каждые 5 минут")
+    assert (p.action, p.schedule.max_runs, p.schedule.interval_seconds) == ("comment_loop", 100, 300)
+
+
+def test_delay_parsed_as_interval_is_fixed():
+    p = plan('{"action":"comment_loop","target":{},"schedule":{"interval_seconds":36000}}',
+             "оставь комментарий t.me/chan/5 через 10 часов")
+    assert p.action == "comment_once"
+    assert (p.schedule.max_runs, p.schedule.start_delay_seconds) == (1, 36000)
+
+
+def test_explicit_count_makes_loop():
+    p = plan('{"action":"comment_once","target":{},"schedule":{"max_runs":5}}',
+             "оставь 5 комментариев t.me/chan/5")
+    assert (p.action, p.schedule.max_runs) == ("comment_loop", 5)

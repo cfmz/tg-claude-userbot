@@ -65,6 +65,23 @@ class Actions:
             await self._join(group)
         return group, root.id
 
+    async def pick_post(self, chat, limit=15) -> int:
+        """Pick a recent channel post that has a comment section."""
+        try:
+            messages = await self.client.get_messages(await self.entity(chat), limit=limit)
+        except errors.RPCError as e:
+            raise ActionError(f"не смог прочитать канал: {type(e).__name__}") from e
+        for message in messages:
+            post_id = getattr(message, "id", None)
+            if not post_id:
+                continue
+            try:
+                await self.discussion(chat, post_id, join=False)
+            except (ActionError, errors.RPCError):
+                continue
+            return post_id
+        raise ActionError("в канале не нашёл постов с комментариями")
+
     async def _type(self, peer, top_id=None):
         try:
             await self.client(SetTypingRequest(peer=peer, action=SendMessageTypingAction(), top_msg_id=top_id))

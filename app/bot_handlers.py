@@ -10,7 +10,7 @@ from telethon.errors import BadRequestError
 from app import bot_ui
 from app.actions import ActionError
 from app.planner import make_plan
-from app.tglink import from_forward, parse_ref
+from app.tglink import PostRef, from_forward, parse_ref
 
 log = logging.getLogger(__name__)
 NOT_AUTHORIZED = "Аккаунт не авторизован, выполните <code>python -m app.login</code>"
@@ -187,7 +187,9 @@ class Handlers:
             s = plan.schedule
             fields = {k: v for k, v in (("interval_seconds", s.interval_seconds), ("max_runs", s.max_runs),
                                         ("jitter_seconds", s.jitter_seconds)) if v is not None}
-            if s.interval_seconds:
+            if s.start_delay_seconds:
+                fields["next_run_at"] = time.time() + s.start_delay_seconds
+            elif s.interval_seconds:
                 fields.setdefault("jitter_seconds", min(s.interval_seconds // 5, 300))
                 fields["next_run_at"] = time.time() + s.interval_seconds
             if plan.text.fixed:
@@ -212,6 +214,13 @@ class Handlers:
         s = plan.schedule
         chat = parse_target(plan.target.chat)
         if plan.action.startswith("comment"):
+            if not plan.target.post_id:
+                try:
+                    plan.target.post_id = await self.actions.pick_post(chat)
+                except (ActionError, ValueError) as e:
+                    return [(f"Не смог выбрать пост: {bot_ui.esc(e)}", None)]
+                plan.target.link = PostRef(chat, plan.target.post_id).link
+                notes.append(f"Выбрал пост: {plan.target.link}")
             try:
                 await self.actions.discussion(chat, plan.target.post_id, join=True)
             except (ActionError, ValueError) as e:
@@ -229,7 +238,8 @@ class Handlers:
             f"✅ <b>Задача #{tid} создана</b>",
             bot_ui.esc(plan.explanation),
             f"Цель: {bot_ui.link(plan.target.link)}",
-            f"Запусков: <b>{s.max_runs}</b> · интервал: <b>{bot_ui.duration(s.interval_seconds)}</b>",
+            ("Один запуск" if s.max_runs == 1 else
+             f"Запусков: <b>{s.max_runs}</b> · интервал: <b>{bot_ui.duration(s.interval_seconds)}</b>"),
             f"Первый запуск: {bot_ui.when(first, self.settings.tz)}",
         ]
         report += [bot_ui.esc(n) for n in notes]

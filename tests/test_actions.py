@@ -22,6 +22,20 @@ class FakeClient:
         root = NS(id=77, peer_id=NS(channel_id=5))
         return NS(messages=[root], chats=[group])
 
+    async def get_messages(self, peer, limit=15):
+        self.calls.append("get_messages")
+        return [NS(id=70), NS(id=77)]
+
+
+def test_pick_post_returns_recent_post_with_comments():
+    async def go():
+        client = FakeClient(left=False)
+        post = await Actions(client, pause=(0, 0)).pick_post("@c")
+        assert post == 70
+        assert client.calls == ["get_messages", "GetDiscussionMessageRequest"]
+
+    asyncio.run(go())
+
 
 def test_joins_discussion_group_when_not_member():
     async def go():
