@@ -51,7 +51,7 @@ jobs:
           OWNER_ID: ${{ secrets.OWNER_ID }}
           LLM_BASE_URL: https://nixoryabuse.eu.cc/v1
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LLM_MODEL: gemini-3.8-flash:beta
+          LLM_MODEL: deepseek-v4.1-flash:delta
           DB_PATH: data/bot.sqlite3
           DRY_RUN: "false"
           NOTIFY: each
