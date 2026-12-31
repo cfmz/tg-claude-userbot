@@ -19,6 +19,30 @@ STATUS_NAMES = {"active": "активна", "paused": "на паузе", "done":
                 "failed": "остановлена с ошибкой", "cancelled": "отменена"}
 
 
+class _Typing:
+    """Shows the "typing…" status in a chat while the bot is working."""
+
+    def __init__(self, event):
+        self.event, self.cm = event, None
+
+    async def __aenter__(self):
+        try:
+            self.cm = self.event.client.action(self.event.chat_id, "typing")
+            await self.cm.__aenter__()
+        except Exception as e:
+            log.debug("typing indicator failed: %s", e)
+            self.cm = None
+        return self
+
+    async def __aexit__(self, *exc):
+        if self.cm is not None:
+            try:
+                await self.cm.__aexit__(*exc)
+            except Exception as e:
+                log.debug("typing cancel failed: %s", e)
+            self.cm = None
+
+
 class Handlers:
     def __init__(self, storage, access, llm, actions, settings, authorized):
         self.storage, self.access, self.llm, self.actions = storage, access, llm, actions
@@ -113,11 +137,12 @@ class Handlers:
             return
         if not await self.access.allowed(event.sender_id):
             return await event.reply("Это приватный бот.")
-        try:
-            await self._reply(event, await self.handle(event))
-        except Exception as e:
-            log.exception("handler failed")
-            await event.reply(f"Ошибка: {type(e).__name__}. Подробности в логах.")
+        async with _Typing(event):
+            try:
+                await self._reply(event, await self.handle(event))
+            except Exception as e:
+                log.exception("handler failed")
+                await event.reply(f"Ошибка: {type(e).__name__}. Подробности в логах.")
 
     async def handle(self, event):
         message = event.message
