@@ -2,8 +2,13 @@ name: telegram-bot
 
 on:
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Сколько минут держать бота (макс 342)"
+        required: false
+        default: "342"
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 */3 * * *"
 
 permissions:
   contents: write
@@ -33,7 +38,7 @@ jobs:
           set -euo pipefail
           url="https://x-access-token:${STATE_TOKEN}@github.com/cfmz/tg-claude-userbot-state.git"
           rm -rf .state
-          git clone -q "$url" .state || { mkdir .state; git -C .state init -q; git -C .state remote add origin "$url"; }
+          git clone -q "$url" .state
           mkdir -p data
           if [ -f .state/bot.sqlite3 ]; then cp .state/bot.sqlite3 data/bot.sqlite3; fi
 
@@ -53,11 +58,15 @@ jobs:
           MAX_ACTIONS_PER_HOUR: "30"
           LOG_LEVEL: INFO
           TZ: Europe/Samara
+          RUN_MINUTES: ${{ github.event.inputs.minutes || '342' }}
         run: |
           set +e
-          timeout --signal=INT --kill-after=30 20400 python -m app
+          secs=$(( RUN_MINUTES * 60 ))
+          if [ "$secs" -gt 20520 ]; then secs=20520; fi
+          timeout --signal=INT --kill-after=30 "${secs}s" python -m app
           code=$?
           set -e
+          echo "bot exit code: $code"
           if [ "$code" -ne 0 ] && [ "$code" -ne 124 ]; then exit "$code"; fi
 
       - name: Save state
@@ -66,15 +75,16 @@ jobs:
           STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
         run: |
           set -euo pipefail
-          if [ ! -d .state/.git ] || [ ! -f data/bot.sqlite3 ]; then exit 0; fi
+          if [ ! -d .state/.git ] || [ ! -f data/bot.sqlite3 ]; then
+            echo "nothing to save"; exit 0
+          fi
+          cp data/bot.sqlite3 .state/bot.sqlite3
           cd .state
           git checkout -q -B main
-          cp ../data/bot.sqlite3 ./bot.sqlite3
           git add -A
-          if ! git diff --cached --quiet; then
-            git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "state $(date -u +%FT%TZ)"
-            git push -q -u origin main
-          fi
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "state $(date -u +%FT%TZ)"
+          git push -q -u origin main
 
       - name: Keep schedule alive
         if: always()
