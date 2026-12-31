@@ -1,0 +1,90 @@
+name: telegram-bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Restore state
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${STATE_TOKEN}@github.com/cfmz/tg-claude-userbot-state.git"
+          rm -rf .state
+          git clone -q "$url" .state || { mkdir .state; git -C .state init -q; git -C .state remote add origin "$url"; }
+          mkdir -p data
+          if [ -f .state/bot.sqlite3 ]; then cp .state/bot.sqlite3 data/bot.sqlite3; fi
+
+      - name: Run bot
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_API_ID: "22376342"
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          OWNER_ID: ${{ secrets.OWNER_ID }}
+          LLM_BASE_URL: https://nixoryabuse.eu.cc/v1
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: claude-sonnet-5-6:delta
+          DB_PATH: data/bot.sqlite3
+          DRY_RUN: "false"
+          NOTIFY: each
+          MAX_ACTIONS_PER_HOUR: "30"
+          LOG_LEVEL: INFO
+          TZ: Europe/Samara
+        run: |
+          set +e
+          timeout --signal=INT --kill-after=30 20400 python -m app
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 124 ]; then exit "$code"; fi
+
+      - name: Save state
+        if: always()
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -d .state/.git ] || [ ! -f data/bot.sqlite3 ]; then exit 0; fi
+          cd .state
+          git checkout -q -B main
+          cp ../data/bot.sqlite3 ./bot.sqlite3
+          git add -A
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "state $(date -u +%FT%TZ)"
+            git push -q -u origin main
+          fi
+
+      - name: Keep schedule alive
+        if: always()
+        run: |
+          set -euo pipefail
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -gt 40 ]; then
+            date -u > .keepalive
+            git add .keepalive
+            git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "keepalive"
+            git push -q
+          fi
