@@ -40,3 +40,13 @@ def test_run_report_unlimited():
     task = {"id": 9, "max_runs": 0}
     report = bot_ui.run_report(task, True, "текст", None, 42, 0, "Europe/Samara", False)
     assert "без ограничений" in report
+
+
+def test_split_text_chunks_long_answers():
+    assert bot_ui.split_text("") == []
+    assert bot_ui.split_text("короткий ответ") == ["короткий ответ"]
+    long = "\n".join(["строка"] * 500)
+    chunks = bot_ui.split_text(long, limit=100)
+    assert len(chunks) > 1 and all(len(c) <= 100 for c in chunks)
+    assert "\n".join(chunks) == long
+    assert all(len(c) <= 50 for c in bot_ui.split_text("x" * 160, limit=50))

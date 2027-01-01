@@ -254,7 +254,8 @@ class Handlers:
                     plan.text.language or "ru", history)
             except Exception as e:
                 return [(f"Не смог ответить: {bot_ui.esc(e)}", None)]
-            return [(bot_ui.esc(answer), None)]
+            return [(bot_ui.esc(part), None) for part in bot_ui.split_text(answer)] or [
+                ("Не смог ответить.", None)]
         s = plan.schedule
         chat = parse_target(plan.target.chat) if plan.target.chat else None
         if plan.action.startswith("comment"):

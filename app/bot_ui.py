@@ -52,6 +52,7 @@ HELP = (
     "• «отправь фото <code>https://…</code> в <code>@chat</code>»\n"
     "• «вступи в <code>@chat</code>» · «выйди из <code>@chat</code>» · «отметь прочитанным …»\n"
     "• «измени сообщение … на …» · «ответь на вопрос …»\n"
+    "• просто задай любой вопрос или попроси написать/объяснить/перевести/посоветовать — отвечу как помощник\n"
     "• ответом на отчёт: «каждые 5 минут», «через 2 часа», «отмени», «пауза»\n"
     "• перешли пост и напиши, что с ним сделать\n\n"
     "<b>Команды</b>\n"
@@ -88,6 +89,29 @@ def clip(text: str, limit: int = 4000) -> str:
         if cut.count(f"<{tag}>") > cut.count(f"</{tag}>"):
             cut += f"</{tag}>"
     return cut
+
+
+def split_text(text: str, limit: int = 3800) -> list[str]:
+    """Split plain text into Telegram-sized chunks on line boundaries."""
+    text = (text or "").strip()
+    if not text:
+        return []
+    chunks, current = [], ""
+    for line in text.split("\n"):
+        while len(line) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:limit])
+            line = line[limit:]
+        if len(current) + len(line) + 1 > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = f"{current}\n{line}" if current else line
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def when(ts: float, tz: str) -> str:
