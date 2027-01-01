@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     state_token: str = ""
     state_sync_interval: int = 300
     startup_delay: int = 0
+    github_repo: str = ""
 
     @field_validator("owner_id", mode="before")
     @classmethod

@@ -3,7 +3,7 @@ import sqlite3
 import urllib.request
 
 from app import health
-from app.state_sync import copy_db
+from app.state_sync import actions_running, copy_db
 
 
 def test_health_ok_for_root_and_health():
@@ -74,3 +74,16 @@ def test_copy_db_makes_consistent_snapshot(tmp_path):
         assert con.execute("SELECT x FROM t").fetchone()[0] == 42
     finally:
         con.close()
+
+
+def test_actions_running_detects_in_progress_job():
+    assert actions_running("cfmz/x", "t", fetch=lambda url: {"workflow_runs": [{"status": "in_progress"}]})
+    assert not actions_running("cfmz/x", "t", fetch=lambda url: {"workflow_runs": [{"status": "completed"}]})
+    assert not actions_running("cfmz/x", "t", fetch=lambda url: {"workflow_runs": []})
+
+
+def test_actions_running_fails_open_on_network_error():
+    def boom(url):
+        raise OSError("no network")
+
+    assert not actions_running("cfmz/x", "t", fetch=boom)

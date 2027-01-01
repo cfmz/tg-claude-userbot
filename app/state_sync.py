@@ -1,11 +1,37 @@
 import asyncio
+import json
 import logging
 import shutil
 import sqlite3
 import time
+import urllib.request
 from pathlib import Path
 
 log = logging.getLogger(__name__)
+
+
+def runs_url(repo: str, workflow: str = "bot.yml") -> str:
+    return f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/runs?status=in_progress"
+
+
+def _get_json(url: str, token: str) -> dict:
+    request = urllib.request.Request(url, headers={
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "tg-claude-userbot/1.0",
+    })
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def actions_running(repo: str, token: str, workflow: str = "bot.yml", fetch=None) -> bool:
+    """True when a GitHub Actions run of the bot workflow is in progress (the session is busy there)."""
+    try:
+        data = (fetch or (lambda url: _get_json(url, token)))(runs_url(repo, workflow))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Cannot check Actions runs: %s", e)
+        return False
+    return any(r.get("status") == "in_progress" for r in data.get("workflow_runs", []))
 
 
 def copy_db(src: str, dst: str) -> None:

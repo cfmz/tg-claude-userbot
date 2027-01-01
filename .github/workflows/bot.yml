@@ -7,6 +7,8 @@ on:
         description: "Сколько минут держать бота (макс 342)"
         required: false
         default: "342"
+  schedule:
+    - cron: "0 * * * *"
 
 permissions:
   contents: write
@@ -16,7 +18,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      alive: ${{ steps.ping.outputs.alive }}
+    steps:
+      - id: ping
+        name: Is the Render instance alive?
+        run: |
+          set -euo pipefail
+          url="${{ vars.PING_URL || 'https://tg-claude-userbot.onrender.com' }}"
+          url="${url%/}"
+          alive=false
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$url/health" || true)
+            echo "Render health attempt $i -> $code"
+            if [ "$code" = "200" ]; then alive=true; break; fi
+            sleep 20
+          done
+          echo "alive=$alive" >> "$GITHUB_OUTPUT"
+
   run:
+    needs: check
+    if: needs.check.outputs.alive != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:

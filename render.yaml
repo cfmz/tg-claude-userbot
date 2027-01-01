@@ -31,6 +31,8 @@ services:
         value: cfmz/tg-claude-userbot-state
       - key: STATE_SYNC_INTERVAL
         value: "300"
+      - key: GITHUB_REPO
+        value: cfmz/tg-claude-userbot
       - key: STARTUP_DELAY
         value: "45"
       - key: TG_BOT_TOKEN

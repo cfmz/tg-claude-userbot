@@ -9,7 +9,7 @@ from telethon import TelegramClient, functions, types
 from telethon.errors import BadRequestError
 from telethon.sessions import StringSession
 
-from app import bot_ui, health
+from app import bot_ui, health, state_sync
 from app.access import Access
 from app.actions import Actions
 from app.bot_handlers import Handlers
@@ -53,6 +53,12 @@ async def main():
         # Wait so the userbot session is never used from two machines at once.
         log.info("Startup delay %ss: letting a previous instance finish", cfg.startup_delay)
         await asyncio.sleep(cfg.startup_delay)
+    while cfg.github_repo and cfg.state_token and await asyncio.to_thread(
+            state_sync.actions_running, cfg.github_repo, cfg.state_token):
+        # Only one process may use the userbot session: wait for an Actions run to end,
+        # then restore the database it saved on exit.
+        log.warning("GitHub Actions run is in progress: waiting before connecting")
+        await asyncio.sleep(30)
     if sync.enabled:
         try:
             await sync.pull()
