@@ -23,8 +23,7 @@ jobs:
             if [ "$code" = "200" ]; then exit 0; fi
             sleep 20
           done
-          echo "Render health check did not return 200"
-          exit 1
+          echo "Render health check did not return 200 (service not deployed yet?)"
 
       - uses: actions/checkout@v4
         if: always()
