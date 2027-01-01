@@ -9,7 +9,7 @@ from telethon import TelegramClient, functions, types
 from telethon.errors import BadRequestError
 from telethon.sessions import StringSession
 
-from app import bot_ui
+from app import bot_ui, health
 from app.access import Access
 from app.actions import Actions
 from app.bot_handlers import Handlers
@@ -17,6 +17,7 @@ from app.config import Settings
 from app.llm import LLM
 from app.logging_setup import mask_phone, setup_logging
 from app.scheduler import Scheduler
+from app.state_sync import StateSync
 from app.storage import Storage
 
 log = logging.getLogger("app")
@@ -44,7 +45,19 @@ async def connect_user(cfg):
 async def main():
     cfg = Settings()
     setup_logging(cfg.log_level, [cfg.tg_bot_token, cfg.tg_api_hash, cfg.tg_session,
-                                  cfg.llm_api_key, cfg.tg_phone], cfg.log_file)
+                                  cfg.llm_api_key, cfg.tg_phone, cfg.state_token], cfg.log_file)
+    server = await health.start_server(cfg.port) if cfg.port else None
+    sync = StateSync(cfg.db_path, cfg.state_repo, cfg.state_token, interval=cfg.state_sync_interval)
+    if cfg.startup_delay > 0:
+        # A zero-downtime deploy starts the new instance before stopping the old one.
+        # Wait so the userbot session is never used from two machines at once.
+        log.info("Startup delay %ss: letting a previous instance finish", cfg.startup_delay)
+        await asyncio.sleep(cfg.startup_delay)
+    if sync.enabled:
+        try:
+            await sync.pull()
+        except Exception as e:
+            log.warning("state restore failed: %s", e)
     storage = await Storage(cfg.db_path).open()
     llm = LLM(cfg.llm_base_url, cfg.llm_api_key, cfg.llm_model)
     try:
@@ -93,18 +106,33 @@ async def main():
             loop.add_signal_handler(sig, scheduler.stop.set)
         except NotImplementedError:  # Windows: only signal.signal is available
             signal.signal(sig, lambda *_: loop.call_soon_threadsafe(scheduler.stop.set))
+    keepalive_url = cfg.keepalive_url or os.environ.get("RENDER_EXTERNAL_URL", "")
     try:
         task = asyncio.create_task(scheduler.run())
+        keepalive_task = None
+        if keepalive_url:
+            keepalive_task = asyncio.create_task(
+                health.keepalive(keepalive_url, cfg.keepalive_interval, scheduler.stop))
+        sync_task = asyncio.create_task(sync.run()) if sync.enabled else None
         minutes = float(os.environ.get("RUN_MINUTES") or 0)
         if minutes > 0:  # stop a minute before the workflow timeout, while we can exit cleanly
             loop.call_later(max(1.0, minutes * 60 - 60), scheduler.stop.set)
         await scheduler.stop.wait()
+        if keepalive_task:
+            await keepalive_task  # returns as soon as scheduler.stop is set
+        if sync_task:
+            sync.stop.set()
+            try:
+                await asyncio.wait_for(sync_task, 20)
+            except (TimeoutError, asyncio.CancelledError):
+                sync_task.cancel()
         task.cancel()
         try:
             await task
         except asyncio.CancelledError:
             pass
     finally:
+        await health.close_server(server)
         for closer in (bot.disconnect, user.disconnect if user else None, storage.close):
             if closer is None:
                 continue
@@ -112,6 +140,11 @@ async def main():
                 await asyncio.wait_for(closer(), 5)
             except Exception as e:
                 log.warning("shutdown: %s", type(e).__name__)
+        if sync.enabled:
+            try:
+                await asyncio.wait_for(sync.push(), 30)
+            except Exception as e:
+                log.warning("state save failed: %s", e)
 
 
 def run():

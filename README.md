@@ -29,6 +29,15 @@ docker compose up -d --build
 ## Деплой
 **VPS (основной):** установить Docker (`curl -fsSL https://get.docker.com | sh`), клонировать репозиторий, выполнить быстрый старт. Логи: `docker compose logs -f`.
 
+**Render (бесплатно, 24/7):** в дашборде Render → **New → Blueprint** → подключить репозиторий → Render сам прочитает `render.yaml` и создаст web-сервис на плане Free (регион Frankfurt). В форме создания он попросит секреты (у них `sync: false`): `TG_BOT_TOKEN`, `TG_API_HASH`, `TG_SESSION`, `LLM_API_KEY`, `STATE_TOKEN` (тот же GitHub-токен с правом на `cfmz/tg-claude-userbot-state`). Остальное уже прописано в `render.yaml`.
+
+Что делает сервис сам:
+- **Пинг от засыпания.** Бесплатный web-сервис Render засыпает после 15 минут без входящих запросов. Процесс поднимает HTTP-сервер (`/`, `/health`) на `PORT` и сам пингует `RENDER_EXTERNAL_URL/health` каждые 10 минут (`KEEPALIVE_INTERVAL=600`), поэтому сервис не засыпает. 750 бесплатных часов в месяц хватает на круглосуточную работу.
+- **Сохранение состояния.** Диск у Render эфемерный: при рестарте/редеплое `bot.sqlite3` пропадает. `STATE_REPO`/`STATE_TOKEN` синхронизируют базу с приватный репозиторий (pull при старте, push каждые 5 минут и при остановке).
+- **Один экземпляр.** При редеплое Render поднимает новый инстанс, не останавливая старый. `STARTUP_DELAY=45` держит паузу до подключения юзербота, чтобы сессия не использовалась с двух машин одновременно (иначе Telegram её аннулирует).
+
+Перед первым деплоем на Render уберите другие инстансы: отмените идущий job GitHub Actions и не запускайте `bot.yml` вручную (в workflow убран `schedule` — сам он больше не стартует).
+
 **Fly.io** (без публичных портов):
 ```bash
 fly launch --no-deploy --name <уникальное-имя>   # удалить из fly.toml секцию [http_service]
@@ -41,7 +50,7 @@ fly deploy --ha=false
 
 **Railway:** `railway init`, `railway up`; в панели добавить Volume `/data`, переменные из `.env` и `RAILWAY_RUN_UID=0`. Это worker: домен и порт не нужны.
 
-**GitHub Actions (без своего сервера, работает 24/7):** `bot.yml` держит бота почти 6 часов за запуск и перезапускается по cron каждые 3 часа; очередь `concurrency` не даёт двум процессам работать одновременно, поэтому пауз почти нет.
+**GitHub Actions (резервный вариант без своего сервера):** `bot.yml` держит бота почти 6 часов за запуск и запускается вручную (`gh workflow run bot.yml`); очередь `concurrency` не даёт двум процессам работать одновременно. Автозапуска по расписанию больше нет — чтобы не пересекаться с Render и не делить одну сессию.
 ```bash
 gh repo create tg-claude-userbot-state --private   # приватный репозиторий для bot.sqlite3
 for k in TG_BOT_TOKEN TG_API_HASH TG_SESSION OWNER_ID LLM_API_KEY; do gh secret set $k; done
@@ -54,6 +63,8 @@ gh workflow run bot.yml                              # ручной запуск
 
 ## Решения
 - Комментарий: `GetDiscussionMessageRequest`, затем `send_message(группа, text, reply_to=корень)`. `comment_to` не используется: он принимает id поста **канала** вместе с самим каналом, а не id корня в группе.
+- HTTP health-сервер (`app/health.py`) поднимается только при заданном `PORT`; в остальных деплоях не мешает.
+- `STATE_REPO`/`STATE_TOKEN` включает синхронизацию SQLite с приватным GitHub-репо (нужна там, где диск эфемерный).
 - Добавлены действия `update_task/cancel_task/pause_task/resume_task` для ответов на отчёты.
 - `max_runs` считает только успешные запуски; 3 ошибки подряд → `failed`.
 - FloodWait до 120 с ждём на месте, дольше переносим задачу с тем же текстом.

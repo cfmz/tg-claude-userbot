@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: tg-claude-userbot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: TG_API_ID
+        value: "22376342"
+      - key: OWNER_ID
+        value: "7113397602"
+      - key: LLM_BASE_URL
+        value: https://nixoryabuse.eu.cc/v1
+      - key: LLM_MODEL
+        value: deepseek-v4.1-flash:delta
+      - key: DB_PATH
+        value: /data/bot.sqlite3
+      - key: DRY_RUN
+        value: "false"
+      - key: NOTIFY
+        value: each
+      - key: TZ
+        value: Europe/Samara
+      - key: KEEPALIVE_INTERVAL
+        value: "600"
+      - key: STATE_REPO
+        value: cfmz/tg-claude-userbot-state
+      - key: STATE_SYNC_INTERVAL
+        value: "300"
+      - key: STARTUP_DELAY
+        value: "45"
+      - key: TG_BOT_TOKEN
+        sync: false
+      - key: TG_API_HASH
+        sync: false
+      - key: TG_SESSION
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: STATE_TOKEN
+        sync: false

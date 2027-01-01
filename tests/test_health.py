@@ -1,0 +1,59 @@
+import asyncio
+import sqlite3
+
+from app import health
+from app.state_sync import copy_db
+
+
+def test_health_ok_for_root_and_health():
+    for path in ("/", "/health", "/health?x=1"):
+        resp = health.handle_request(f"GET {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+        assert resp.startswith(b"HTTP/1.1 200 OK")
+        assert resp.endswith(b"ok\n")
+
+
+def test_health_404_and_empty_request():
+    assert b"404 Not Found" in health.handle_request(b"GET /secret HTTP/1.1\r\n\r\n")
+    assert b"404 Not Found" in health.handle_request(b"")
+
+
+def test_keepalive_pings_health_once_then_stops():
+    async def go():
+        stop = asyncio.Event()
+        seen = []
+
+        def fetch(url):
+            seen.append(url)
+            stop.set()
+            return 200
+
+        await health.keepalive("https://bot.onrender.com/", 0.01, stop, fetch=fetch)
+        assert seen == ["https://bot.onrender.com/health"]
+
+    asyncio.run(go())
+
+
+def test_keepalive_disabled_without_url():
+    async def go():
+        stop = asyncio.Event()
+        stop.set()
+        await health.keepalive("", 1, stop)
+        await health.keepalive("https://x", 0, stop)
+
+    asyncio.run(go())
+
+
+def test_copy_db_makes_consistent_snapshot(tmp_path):
+    src = tmp_path / "src.sqlite3"
+    con = sqlite3.connect(src)
+    con.execute("CREATE TABLE t(x)")
+    con.execute("INSERT INTO t VALUES(42)")
+    con.commit()
+    con.close()
+    dst = tmp_path / "nested" / "dst.sqlite3"
+    copy_db(str(src), str(dst))
+    con = sqlite3.connect(dst)
+    try:
+        assert con.execute("SELECT x FROM t").fetchone()[0] == 42
+    finally:
+        con.close()

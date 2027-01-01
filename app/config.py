@@ -20,8 +20,20 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_file: str = ""
     tz: str = "Europe/Samara"
+    port: int = 0
+    keepalive_url: str = ""
+    keepalive_interval: int = 600
+    state_repo: str = ""
+    state_token: str = ""
+    state_sync_interval: int = 300
+    startup_delay: int = 0
 
     @field_validator("owner_id", mode="before")
     @classmethod
     def empty_owner(cls, v):
         return None if v in ("", None) else v
+
+    @field_validator("port", mode="before")
+    @classmethod
+    def empty_port(cls, v):
+        return 0 if v in ("", None) else v

@@ -7,8 +7,6 @@ on:
         description: "Сколько минут держать бота (макс 342)"
         required: false
         default: "342"
-  schedule:
-    - cron: "0 * * * *"
 
 permissions:
   contents: write
