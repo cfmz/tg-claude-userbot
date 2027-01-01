@@ -93,7 +93,13 @@ async def main():
         except NotImplementedError:  # Windows: only signal.signal is available
             signal.signal(sig, lambda *_: loop.call_soon_threadsafe(scheduler.stop.set))
     try:
-        await scheduler.run()
+        task = asyncio.create_task(scheduler.run())
+        await scheduler.stop.wait()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     finally:
         await bot.disconnect()
         if user:

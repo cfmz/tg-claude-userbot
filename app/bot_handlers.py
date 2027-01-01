@@ -139,10 +139,21 @@ class Handlers:
             return await event.reply("Это приватный бот.")
         async with _Typing(event):
             try:
-                await self._reply(event, await self.handle(event))
+                answers = await self.handle(event)
+                await self._reply(event, answers)
+                await self._remember(event, answers)
             except Exception as e:
                 log.exception("handler failed")
                 await event.reply(f"Ошибка: {type(e).__name__}. Подробности в логах.")
+
+    async def _remember(self, event, answers):
+        text = (event.message.raw_text or "").strip()
+        if not text:
+            return
+        await self.storage.add_message("user", text[:500])
+        reply = "\n".join(re.sub(r"<[^>]+>", "", t) for t, _ in answers).strip()
+        if reply:
+            await self.storage.add_message("bot", reply[:500])
 
     async def handle(self, event):
         message = event.message
@@ -172,7 +183,8 @@ class Handlers:
                 context = {k: task[k] for k in keys} | {"target": json.loads(task["target_json"])["link"]}
         link = link or (None if context else await self.storage.get("forward"))
         ref = parse_ref(link or (context["target"] if context else ""))
-        plan, notes = await make_plan(self.llm, text, context, ref)
+        history = await self.storage.history()
+        plan, notes = await make_plan(self.llm, text, context, ref, history)
 
         if plan.action == "help":
             return await self.command("help", [])
@@ -239,7 +251,7 @@ class Handlers:
             try:
                 answer = await self.llm.answer(
                     plan.text.fixed or plan.text.instruction or text,
-                    plan.text.language or "ru")
+                    plan.text.language or "ru", history)
             except Exception as e:
                 return [(f"Не смог ответить: {bot_ui.esc(e)}", None)]
             return [(bot_ui.esc(answer), None)]

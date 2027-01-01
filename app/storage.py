@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, started_at REAL, ok INTEGER,
   text TEXT, error TEXT, channel TEXT, sent INTEGER);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT, text TEXT, created_at REAL);
 """
 
 
@@ -96,3 +98,11 @@ class Storage:
 
     async def set(self, key: str, value: str):
         await self._exec("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, value))
+
+    async def add_message(self, role: str, text: str):
+        await self._exec("INSERT INTO messages(role,text,created_at) VALUES(?,?,?)",
+                         (role, text, time.time()))
+
+    async def history(self, limit=8):
+        rows = await self._all("SELECT role,text FROM messages ORDER BY id DESC LIMIT ?", (limit,))
+        return list(reversed(rows))

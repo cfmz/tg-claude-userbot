@@ -40,7 +40,12 @@ class LLM:
             f"{instruction}\nНе повторяй эти тексты: {used}",
         )
 
-    async def answer(self, question, language="ru") -> str:
-        system = ("Ответь на сообщение пользователя по существу. "
-                  f"Только сам ответ, без пояснений. Язык: {language}.")
-        return await self._chat(system, question)
+    async def answer(self, question, language="ru", history=None) -> str:
+        system = ("Ответь на сообщение пользователя по существу. Только сам ответ, без пояснений. "
+                  f"Язык: {language}. Учитывай предыдущие сообщения диалога.")
+        user = question
+        if history:
+            lines = [f"{'Пользователь' if h.get('role') == 'user' else 'Бот'}: {h.get('text', '')[:500]}"
+                     for h in history]
+            user = "История диалога:\n" + "\n".join(lines) + "\n\nСообщение: " + question
+        return await self._chat(system, user)

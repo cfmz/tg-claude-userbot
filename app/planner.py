@@ -36,6 +36,8 @@ PROMPT = """Ты универсальный планировщик действ�
 - help / noop
 
 Правила:
+- Учитывай историю диалога: короткие уточнения («а теперь 10 раз», «добавь текст …», «отмени»)
+  относятся к последней задаче/теме из истории.
 - «через 10 минут / через 10 часов» — когда выполнить: start_delay_seconds (600 / 36000), один запуск.
 - «каждые 10 минут / повторяй / цикл / постоянно» — повторение: interval_seconds и action="comment_loop".
 - «5 раз» → max_runs=5. Если повторов не просили и число не назвали — max_runs=1 (один запуск, НЕ цикл).
@@ -178,8 +180,19 @@ def normalize(plan: Plan, user_text: str, context_ref: PostRef | None = None) ->
 
 
 async def make_plan(llm, user_text: str, context: dict | None = None,
-                    context_ref: PostRef | None = None) -> tuple[Plan, list[str]]:
+                    context_ref: PostRef | None = None, history: list[dict] | None = None
+                    ) -> tuple[Plan, list[str]]:
     message = user_text
+    if history:
+        lines = [f"{'Пользователь' if h.get('role') == 'user' else 'Бот'}: {h.get('text', '')[:500]}"
+                 for h in history]
+        message += "\nИстория диалога:\n" + "\n".join(lines)
+    if context_ref is None and history and not find_refs(user_text):
+        for item in reversed(history):
+            refs = find_refs(item.get("text", ""))
+            if refs:
+                context_ref = refs[-1]
+                break
     if context:
         message += "\nКонтекст задачи: " + json.dumps(context, ensure_ascii=False)
     if context_ref:

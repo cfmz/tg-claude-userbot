@@ -8,7 +8,7 @@ on:
         required: false
         default: "342"
   schedule:
-    - cron: "0 */3 * * *"
+    - cron: "0 * * * *"
 
 permissions:
   contents: write
@@ -66,7 +66,7 @@ jobs:
           code=$?
           set -e
           echo "bot exit code: $code"
-          if [ "$code" -ne 0 ] && [ "$code" -ne 124 ]; then exit "$code"; fi
+          if [ "$code" -ne 0 ] && [ "$code" -ne 124 ] && [ "$code" -ne 137 ]; then exit "$code"; fi
 
       - name: Save state
         if: always()
