@@ -1,5 +1,6 @@
 import asyncio
 import sqlite3
+import urllib.request
 
 from app import health
 from app.state_sync import copy_db
@@ -15,6 +16,22 @@ def test_health_ok_for_root_and_health():
 def test_health_404_and_empty_request():
     assert b"404 Not Found" in health.handle_request(b"GET /secret HTTP/1.1\r\n\r\n")
     assert b"404 Not Found" in health.handle_request(b"")
+
+
+def test_health_server_answers_over_a_socket():
+    async def go():
+        server = await health.start_server(0, host="127.0.0.1")
+        port = server.sockets[0].getsockname()[1]
+
+        def fetch(path):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+                return r.status, r.read()
+
+        status, body = await asyncio.to_thread(fetch, "/health")
+        await health.close_server(server)
+        assert (status, body) == (200, b"ok\n")
+
+    asyncio.run(go())
 
 
 def test_keepalive_pings_health_once_then_stops():

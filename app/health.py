@@ -22,10 +22,11 @@ def handle_request(request: bytes) -> bytes:
 
 async def _handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     try:
-        request = await asyncio.wait_for(reader.read(4096), 5)
+        # read() would block until EOF; a request is over at the blank line.
+        request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
         writer.write(handle_request(request))
         await writer.drain()
-    except (TimeoutError, ConnectionError, OSError):
+    except (TimeoutError, ConnectionError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         pass
     finally:
         writer.close()
