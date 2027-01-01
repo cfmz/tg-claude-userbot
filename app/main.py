@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import re
 import signal
 
@@ -94,6 +95,9 @@ async def main():
             signal.signal(sig, lambda *_: loop.call_soon_threadsafe(scheduler.stop.set))
     try:
         task = asyncio.create_task(scheduler.run())
+        minutes = float(os.environ.get("RUN_MINUTES") or 0)
+        if minutes > 0:  # stop a minute before the workflow timeout, while we can exit cleanly
+            loop.call_later(max(1.0, minutes * 60 - 60), scheduler.stop.set)
         await scheduler.stop.wait()
         task.cancel()
         try:
@@ -101,10 +105,13 @@ async def main():
         except asyncio.CancelledError:
             pass
     finally:
-        await bot.disconnect()
-        if user:
-            await user.disconnect()
-        await storage.close()
+        for closer in (bot.disconnect, user.disconnect if user else None, storage.close):
+            if closer is None:
+                continue
+            try:
+                await asyncio.wait_for(closer(), 5)
+            except Exception as e:
+                log.warning("shutdown: %s", type(e).__name__)
 
 
 def run():

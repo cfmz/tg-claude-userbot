@@ -94,3 +94,33 @@ def test_count_and_read_ignores_post():
              "прочитай последние 20 сообщений t.me/chan/5")
     assert p.action == "read_messages"
     assert p.target.count == 20 and p.target.post_id is None
+
+
+def test_history_is_passed_and_ref_recovered():
+    seen = {}
+
+    class RecLLM:
+        async def json(self, system, user):
+            seen["user"] = user
+            return '{"action":"comment_once","target":{}}'
+
+    history = [{"role": "user", "text": "комментируй t.me/chan/5 через 5 минут"},
+               {"role": "bot", "text": "Задача #1 создана"}]
+    p, _ = asyncio.run(make_plan(RecLLM(), "а теперь каждые 10 минут", None, None, history))
+    assert "История диалога" in seen["user"]
+    assert p.action == "comment_loop" and p.target.post_id == 5
+
+
+def test_history_helps_memory_but_typing_does_not_break():
+    from app.storage import Storage
+
+    async def go():
+        st = await Storage(":memory:").open()
+        await st.add_message("user", "меня зовут Глеб")
+        await st.add_message("bot", "Запомнил")
+        rows = await st.history(limit=8)
+        await st.close()
+        return rows
+
+    rows = asyncio.run(go())
+    assert [r["text"] for r in rows] == ["меня зовут Глеб", "Запомнил"]

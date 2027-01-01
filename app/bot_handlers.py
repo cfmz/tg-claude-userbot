@@ -148,7 +148,7 @@ class Handlers:
 
     async def _remember(self, event, answers):
         text = (event.message.raw_text or "").strip()
-        if not text:
+        if not text or text.startswith("/"):
             return
         await self.storage.add_message("user", text[:500])
         reply = "\n".join(re.sub(r"<[^>]+>", "", t) for t, _ in answers).strip()
